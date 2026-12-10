@@ -32,6 +32,8 @@ serve(async (req) => {
     const latitude = body.latitude === null || body.latitude === undefined || body.latitude === "" ? null : Number(body.latitude);
     const longitude = body.longitude === null || body.longitude === undefined || body.longitude === "" ? null : Number(body.longitude);
     const mapsUrl = String(body.mapsUrl ?? "").trim();
+    const landmark = String(body.landmark ?? "").trim();
+    const buildingPhotoUrl = String(body.buildingPhotoUrl ?? "").trim();
     const { data, error } = await sb
       .from("customers")
       .select("id, phone_digits")
@@ -46,6 +48,8 @@ serve(async (req) => {
     if (latitude !== null && !Number.isNaN(latitude)) patch.latitude = latitude;
     if (longitude !== null && !Number.isNaN(longitude)) patch.longitude = longitude;
     if (mapsUrl) patch.maps_url = mapsUrl;
+    if (landmark) patch.landmark = landmark;
+    if (buildingPhotoUrl) patch.building_photo_url = buildingPhotoUrl;
     if (match) {
       await sb.from("customers").update(patch).eq("id", match.id);
       return json({ ok: true, data: { id: match.id, isNew: false } });
@@ -65,6 +69,8 @@ serve(async (req) => {
       latitude,
       longitude,
       maps_url: mapsUrl,
+      landmark,
+      building_photo_url: buildingPhotoUrl,
     });
     if (insErr) return json({ ok: false, message: insErr.message }, 500);
     return json({ ok: true, data: { id: newId, isNew: true } });

@@ -286,6 +286,16 @@ tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "surface-d
         <input id="co-name" class="w-full p-3 rounded-xl bg-surface-container-low font-body-md text-body-md text-on-surface placeholder:text-outline outline-none focus:ring-2 ring-primary-container" placeholder="Nama">
         <input id="co-phone" class="w-full p-3 rounded-xl bg-surface-container-low font-body-md text-body-md text-on-surface placeholder:text-outline outline-none focus:ring-2 ring-primary-container" placeholder="No. WhatsApp (contoh: 01515041807)" inputmode="tel" onblur="App.lookupPhone()">
         <textarea id="co-address" rows="2" class="w-full p-3 rounded-xl bg-surface-container-low font-body-md text-body-md text-on-surface placeholder:text-outline outline-none focus:ring-2 ring-primary-container resize-none" placeholder="Alamat (untuk Tausil)"></textarea>
+        <input id="co-landmark" class="w-full p-3 rounded-xl bg-surface-container-low font-body-md text-body-md text-on-surface placeholder:text-outline outline-none focus:ring-2 ring-primary-container" placeholder="Patokan (misal: depan Masjid X, lantai 3, apartemen 12)">
+        <div class="flex flex-col gap-2">
+          <span class="font-label-md text-label-md text-on-surface-variant">Foto Imarah (opsional)</span>
+          <div class="flex items-center gap-2 flex-wrap">
+            <label for="co-photo-input" class="flex items-center gap-1.5 font-label-md text-label-md text-primary-container bg-primary-fixed/40 px-3 py-2 rounded-full cursor-pointer"><span class="material-symbols-outlined text-[16px]">add_a_photo</span>Pilih Foto Imarah</label>
+            <input id="co-photo-input" type="file" accept="image/*" class="hidden" onchange="App.uploadBuildingPhoto(this, false)">
+            <span id="co-photo-status" class="font-body-sm text-body-sm text-on-surface-variant"></span>
+          </div>
+          <div id="co-photo-preview"></div>
+        </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button onclick="App.shareLocation()" class="flex items-center gap-1.5 font-label-md text-label-md text-primary-container bg-primary-fixed/40 px-3 py-2 rounded-full">
             <span class="material-symbols-outlined text-[16px]">my_location</span>Bagikan Lokasi Saya

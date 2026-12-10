@@ -21,7 +21,7 @@ serve(async (req) => {
     const sb = serviceClient();
     const { data, error } = await sb
       .from("customers")
-      .select("id, name, phone, phone_digits, address")
+      .select("id, name, phone, phone_digits, address, landmark, building_photo_url")
       .ilike("phone_digits", `%${key}`)
       .limit(10);
     if (error) return json({ ok: false, message: error.message }, 500);
@@ -34,6 +34,8 @@ serve(async (req) => {
         name: match.name ?? "",
         phone: String(match.phone ?? "").replace(/^'/, ""),
         address: match.address ?? "",
+        landmark: match.landmark ?? "",
+        building_photo_url: match.building_photo_url ?? "",
       },
     });
   } catch (e) {

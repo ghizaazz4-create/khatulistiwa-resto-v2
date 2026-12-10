@@ -3,8 +3,9 @@
 // verify_jwt = true in supabase/config.toml: Supabase verifies the Auth
 // JWT before this function runs, and the user is read from that token —
 // the browser can never claim to be another member.
-// Body (all optional except the JWT): { phone, address, latitude,
-// longitude, mapsUrl }. The function upserts ONE customers row per
+// Body (all optional except the JWT): { phone, address, landmark,
+// buildingPhotoUrl, latitude, longitude, mapsUrl }. The function upserts
+// ONE customers row per
 // Google account: match by google_id first, then by the Google email,
 // then creates a new row. It returns the synced customer record
 // (id, name, email, phone, address, points, total_purchases, avatar_url,
@@ -47,6 +48,8 @@ serve(async (req) => {
     const latitude = body.latitude === null || body.latitude === undefined || body.latitude === "" ? null : Number(body.latitude);
     const longitude = body.longitude === null || body.longitude === undefined || body.longitude === "" ? null : Number(body.longitude);
     const mapsUrl = String(body.mapsUrl ?? "").trim();
+    const landmark = String(body.landmark ?? "").trim();
+    const buildingPhotoUrl = String(body.buildingPhotoUrl ?? "").trim();
     const now = new Date().toISOString();
 
     // Match: google_id, then email, then create.
@@ -67,6 +70,12 @@ serve(async (req) => {
     if (latitude !== null && !Number.isNaN(latitude)) patch.latitude = latitude;
     if (longitude !== null && !Number.isNaN(longitude)) patch.longitude = longitude;
     if (mapsUrl) patch.maps_url = mapsUrl;
+    // Profil member boleh MENGHAPUS patokan/foto (kirim string kosong),
+    // jadi kunci yang dikirim — termasuk "" — bersifat final. Pesanan
+    // online (submit-online-order) tidak begitu: tanpa foto, kuncinya
+    // tidak dikirim sama sekali, supaya foto tersimpan tidak terhapus.
+    if (body.landmark !== undefined) patch.landmark = landmark;
+    if (body.buildingPhotoUrl !== undefined) patch.building_photo_url = buildingPhotoUrl;
 
     let row;
     if (existing) {
@@ -90,6 +99,8 @@ serve(async (req) => {
         latitude,
         longitude,
         maps_url: mapsUrl,
+        landmark,
+        building_photo_url: buildingPhotoUrl,
       }).select().single();
       if (error) return json({ ok: false, message: error.message }, 500);
       row = data;
@@ -108,6 +119,8 @@ serve(async (req) => {
         latitude: row.latitude,
         longitude: row.longitude,
         maps_url: row.maps_url ?? "",
+        landmark: row.landmark ?? "",
+        building_photo_url: row.building_photo_url ?? "",
       },
     });
   } catch (e) {

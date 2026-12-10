@@ -185,8 +185,39 @@
     lookupCustomerByPhone: function (phone) {
       return callFunction("lookup-customer", { phone: phone });
     },
-    upsertCustomerByPhone: function (phone, name, address) {
-      return callFunction("upsert-customer", { phone: phone, name: name, address: address });
+    upsertCustomerByPhone: function (phone, name, address, extra) {
+      var body = { phone: phone, name: name, address: address };
+      if (extra) {
+        if (extra.landmark !== undefined) body.landmark = extra.landmark;
+        if (extra.buildingPhotoUrl !== undefined) body.buildingPhotoUrl = extra.buildingPhotoUrl;
+        if (extra.latitude !== undefined) body.latitude = extra.latitude;
+        if (extra.longitude !== undefined) body.longitude = extra.longitude;
+        if (extra.mapsUrl !== undefined) body.mapsUrl = extra.mapsUrl;
+      }
+      return callFunction("upsert-customer", body);
+    },
+
+    // -- building photo (foto imarah, opsional) ---------------------------
+    // Upload langsung dari browser ke Storage bucket `building-photos`
+    // (public read, anon upload — lihat migration 006). Dipakai checkout
+    // (guest/member) dan profil member. Mengembalikan URL publik fotonya.
+    uploadBuildingPhoto: async function (file, phoneDigits) {
+      var sb = window.supabaseClient;
+      if (!sb) return { ok: false, message: "Supabase belum terhubung." };
+      if (!file || String(file.type || "").indexOf("image/") !== 0) {
+        return { ok: false, message: "Pilih file gambar (JPG/PNG)." };
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        return { ok: false, message: "Foto maksimal 5 MB." };
+      }
+      var ext = String((file.name.split(".").pop() || "jpg")).toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      if (["jpg", "jpeg", "png", "webp", "heic", "heif"].indexOf(ext) === -1) ext = "jpg";
+      var who = String(phoneDigits || "guest").replace(/\D/g, "") || "guest";
+      var path = who + "-" + Date.now() + "." + ext;
+      var up = await sb.storage.from("building-photos").upload(path, file, { contentType: file.type, upsert: false });
+      if (up.error) return { ok: false, message: up.error.message };
+      var pub = sb.storage.from("building-photos").getPublicUrl(path);
+      return { ok: true, data: { url: pub.data.publicUrl, path: path } };
     },
 
     // -- generic CRUD (Settings / Products / Categories / Customers /

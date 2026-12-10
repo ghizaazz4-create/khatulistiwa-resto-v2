@@ -39,6 +39,8 @@
     cart: [], category: "All", search: "",
     orderType: "Take Away", payment: "Cash",
     location: null, // {latitude, longitude, mapsUrl}
+    buildingPhotoUrl: "", // foto imarah checkout ini (URL Storage, opsional)
+    profilePhotoUrl: null, // foto imarah profil member; null = belum dimuat dari member
     member: null, // synced customer record (Google login) or null (guest)
     staffUser: null, adminTab: "pos", trackTimer: null, kitchenTimer: null,
     customerTimer: null, queueTimer: null,
@@ -545,22 +547,24 @@
       '<div class="flex justify-between items-center"><div class="flex flex-col"><span class="font-headline-sm text-headline-sm text-on-surface font-bold">Total Pembayaran</span><span class="font-label-sm text-label-sm text-on-surface-variant">Metode: ' + esc(paymentLabel(t.paymentMethod)) + '</span></div>' +
       '<span class="font-display-hero-mobile text-display-hero-mobile text-primary font-extrabold">' + fmt(total) + '</span></div></div>';
   }
-  function trackAddressCardHtml(addr, mapsUrl) {
+  function trackAddressCardHtml(addr, mapsUrl, landmark, photoUrl) {
     return '<div class="mt-3 p-3 rounded-xl bg-surface-container flex items-start gap-2.5">' +
       '<span class="material-symbols-outlined text-[18px] text-tertiary-container mt-0.5">location_on</span>' +
       '<div class="flex flex-col min-w-0"><span class="font-label-sm text-label-sm text-on-surface font-bold uppercase">Alamat Pengantaran</span>' +
       '<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 leading-snug">' + esc(addr || "Alamat belum diisi") + '</p>' +
+      (landmark ? '<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5"><b class="text-on-surface">Patokan:</b> ' + esc(landmark) + '</p>' : "") +
       (mapsUrl ? '<a class="font-label-md text-label-md text-primary-container flex items-center gap-1 mt-1" href="' + esc(mapsUrl) + '" target="_blank" rel="noopener">Lihat di Maps <span class="material-symbols-outlined text-[15px]">arrow_outward</span></a>' : "") +
+      (photoUrl ? '<a href="' + esc(photoUrl) + '" target="_blank" rel="noopener"><img src="' + esc(photoUrl) + '" class="w-28 h-28 rounded-xl object-cover shadow-sm mt-2" alt="Foto imarah"></a>' : "") +
       '</div></div>';
   }
-  function trackDetailsCardHtml(t, items, addr, mapsUrl, subtotal, service, tax) {
+  function trackDetailsCardHtml(t, items, addr, mapsUrl, landmark, photoUrl, subtotal, service, tax) {
     var qty = (items || []).reduce(function (a, it) { return a + Number(it.qty || 0); }, 0);
     var html = '<div class="w-full rounded-2xl bg-surface-container-lowest p-4 shadow-[0_4px_16px_rgba(30,63,50,0.05)]">';
     html += '<div class="flex items-center justify-between pb-3"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-[20px] text-primary">receipt_long</span><h2 class="font-headline-sm text-headline-sm text-on-surface">Rincian Pesanan</h2></div>' +
       '<span class="px-2.5 py-0.5 rounded-full bg-secondary-container font-label-sm text-label-sm text-on-secondary-container">' + qty + ' Hidangan</span></div>';
     html += trackItemsHtml(items);
     if (t.notes) html += '<p class="font-body-sm text-body-sm text-on-surface-variant italic mt-1">Catatan: ' + esc(t.notes) + '</p>';
-    html += trackAddressCardHtml(addr, mapsUrl);
+    html += trackAddressCardHtml(addr, mapsUrl, landmark, photoUrl);
     html += trackBillHtml(t, items, subtotal, service, tax);
     html += '</div>';
     return html;
@@ -621,10 +625,12 @@
       var d = state.demoOrder;
       var dAddr = d.address || (state.member && state.member.address) || "";
       var dMaps = d.mapsUrl || (state.member && state.member.maps_url) || "";
+      var dLandmark = d.landmark || (state.member && state.member.landmark) || "";
+      var dPhoto = d.buildingPhotoUrl || (state.member && state.member.building_photo_url) || "";
       html += '<div class="flex flex-col w-full pb-8">';
       html += trackHeaderBannerHtml({ id: d.id, status: "Pending", timestamp: d.timestamp }, true);
       html += '<div class="flex flex-col gap-6">';
-      html += trackDetailsCardHtml({ id: d.id, paymentMethod: d.paymentMethod, orderType: d.orderType, notes: d.notes, total: d.total }, d.items || [], dAddr, dMaps, d.subtotal, d.service, d.tax);
+      html += trackDetailsCardHtml({ id: d.id, paymentMethod: d.paymentMethod, orderType: d.orderType, notes: d.notes, total: d.total }, d.items || [], dAddr, dMaps, dLandmark, dPhoto, d.subtotal, d.service, d.tax);
       html += '<p class="font-label-md text-label-md text-primary-container">Pesananmu sudah dikirim ke WhatsApp admin. Mode demo: pesanan ini tidak tercatat di database, jadi statusnya tidak bisa dilacak di sini — admin akan konfirmasi lewat WhatsApp.</p>';
       html += trackBottomButtonsHtml(d.id);
       html += '</div></div>';
@@ -638,12 +644,14 @@
       var addr = t.address || (state.member && state.member.address) || "";
       var mapsUrl = t.mapsUrl || (state.member && state.member.maps_url) || "";
       if (!mapsUrl && t.latitude && t.longitude) mapsUrl = "https://maps.google.com/?q=" + t.latitude + "," + t.longitude;
+      var landmark = t.landmark || (state.member && state.member.landmark) || "";
+      var photoUrl = t.building_photo_url || (state.member && state.member.building_photo_url) || "";
       html += '<div class="flex flex-col w-full pb-8">';
       html += trackHeaderBannerHtml(t, false);
       html += '<div class="flex flex-col gap-6">';
       html += trackMapCardHtml(t, addr);
       html += trackTimelineHtml(t);
-      html += trackDetailsCardHtml(t, t.items || [], addr, mapsUrl);
+      html += trackDetailsCardHtml(t, t.items || [], addr, mapsUrl, landmark, photoUrl);
       html += trackCareCardHtml();
       html += trackBottomButtonsHtml(t.id);
       html += '</div></div>';
@@ -782,7 +790,7 @@
       var mapsUrl = m.maps_url || ((m.latitude && m.longitude) ? "https://maps.google.com/?q=" + m.latitude + "," + m.longitude : "");
       html += '<section class="bg-surface-container-lowest rounded-2xl p-4 shadow-[0_6px_18px_-4px_rgba(30,63,50,0.06)] flex flex-col gap-3">';
       html += '<div class="flex items-center justify-between"><div class="flex items-center gap-2"><div class="w-8 h-8 rounded-full bg-on-tertiary-container/10 flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-tertiary-container text-[18px]">place</span></div><div class="flex flex-col"><span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider">Lokasi Utama Antar</span><h3 class="font-headline-sm text-headline-sm text-on-surface">Alamat Tersimpan</h3></div></div>' + (addr ? '<span class="bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm px-2.5 py-0.5 rounded-full font-semibold">Utama</span>' : '') + '</div>';
-      html += '<div class="bg-surface-container-low rounded-xl p-3 flex flex-col gap-1.5">' + (addr ? '<p class="font-body-md text-body-md text-on-surface leading-snug font-medium">' + esc(addr) + '</p>' : '<p class="font-body-md text-body-md text-on-surface-variant">Belum ada alamat tersimpan.</p>') + '</div>';
+      html += '<div class="bg-surface-container-low rounded-xl p-3 flex flex-col gap-1.5">' + (addr ? '<p class="font-body-md text-body-md text-on-surface leading-snug font-medium">' + esc(addr) + '</p>' : '<p class="font-body-md text-body-md text-on-surface-variant">Belum ada alamat tersimpan.</p>') + (m.landmark ? '<p class="font-body-sm text-body-sm text-on-surface-variant"><b class="text-on-surface">Patokan:</b> ' + esc(m.landmark) + '</p>' : '') + (m.building_photo_url ? '<a href="' + esc(m.building_photo_url) + '" target="_blank" rel="noopener"><img src="' + esc(m.building_photo_url) + '" class="w-28 h-28 rounded-xl object-cover shadow-sm" alt="Foto imarah"></a>' : '') + '</div>';
       html += '<div class="flex items-center gap-2 pt-1">' +
         (mapsUrl ? '<a class="flex-1 bg-surface-container hover:bg-surface-variant text-on-surface font-label-md text-label-md py-2.5 px-3 rounded-full flex items-center justify-center gap-1 active:scale-95 transition-transform" href="' + esc(mapsUrl) + '" target="_blank" rel="noopener"><span>Buka di Google Maps</span><span class="material-symbols-outlined text-[15px]">arrow_outward</span></a>' : '') +
         '<button onclick="App.editAddress()" class="bg-primary-container text-on-primary font-label-md text-label-md py-2.5 px-4 rounded-full flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-transform"><span class="material-symbols-outlined text-[15px]">edit_location_alt</span><span>Ubah Alamat</span></button></div>';
@@ -791,6 +799,8 @@
       html += '<span class="font-headline-sm text-headline-sm text-on-surface">Edit Profil</span>';
       html += '<label class="font-label-sm text-label-sm text-on-surface-variant">NO. WHATSAPP</label><input id="pf-phone" class="w-full p-3 rounded-xl bg-surface-container-low font-body-md text-body-md text-on-surface outline-none focus:ring-2 ring-primary-container" value="' + esc(m.phone || "") + '">';
       html += '<label class="font-label-sm text-label-sm text-on-surface-variant">ALAMAT TERSIMPAN</label><textarea id="pf-address" rows="2" class="w-full p-3 rounded-xl bg-surface-container-low font-body-md text-body-md text-on-surface outline-none focus:ring-2 ring-primary-container resize-none">' + esc(m.address || "") + '</textarea>';
+      html += '<label class="font-label-sm text-label-sm text-on-surface-variant">PATOKAN</label><input id="pf-landmark" class="w-full p-3 rounded-xl bg-surface-container-low font-body-md text-body-md text-on-surface outline-none focus:ring-2 ring-primary-container" placeholder="Patokan (misal: depan Masjid X, lantai 3)" value="' + esc(m.landmark || "") + '">';
+      html += '<label class="font-label-sm text-label-sm text-on-surface-variant">FOTO IMARAH (OPSIONAL)</label><div class="flex items-center gap-2 flex-wrap"><label for="pf-photo-input" class="flex items-center gap-1.5 font-label-md text-label-md text-primary-container bg-primary-fixed/40 px-3 py-2 rounded-full cursor-pointer"><span class="material-symbols-outlined text-[16px]">add_a_photo</span>Pilih Foto Imarah</label><input id="pf-photo-input" type="file" accept="image/*" class="hidden" onchange="App.uploadBuildingPhoto(this, true)"><span id="pf-photo-status" class="font-body-sm text-body-sm text-on-surface-variant"></span></div><div id="pf-photo-preview">' + ((state.profilePhotoUrl === null || state.profilePhotoUrl === undefined) ? (m.building_photo_url ? buildingPhotoPreviewHtml(m.building_photo_url, true) : "") : (state.profilePhotoUrl ? buildingPhotoPreviewHtml(state.profilePhotoUrl, true) : "")) + '</div>';
       html += '<div class="flex gap-2 items-center flex-wrap"><button onclick="App.shareLocation(true)" class="flex items-center gap-1.5 font-label-md text-label-md text-primary-container bg-primary-fixed/40 px-3 py-2 rounded-full"><span class="material-symbols-outlined text-[16px]">my_location</span>Bagikan Lokasi Saya</button><span id="pf-location" class="font-body-sm text-body-sm text-on-surface-variant">' + (mapsUrl ? '<a class="underline text-primary-container" href="' + esc(mapsUrl) + '" target="_blank" rel="noopener">Lokasi tersimpan</a>' : "") + '</span></div>';
       html += '<button onclick="App.saveProfile()" class="w-full h-12 rounded-full bg-primary-container text-on-primary font-label-lg text-label-lg">Simpan Profil</button>';
       html += '</section>';
@@ -838,6 +848,12 @@
     if ($("co-name") && !$("co-name").value) $("co-name").value = m.name || "";
     if ($("co-phone") && !$("co-phone").value) $("co-phone").value = m.phone || "";
     if ($("co-address") && !$("co-address").value) $("co-address").value = m.address || "";
+    if ($("co-landmark") && !$("co-landmark").value) $("co-landmark").value = m.landmark || "";
+    if (m.building_photo_url && !state.buildingPhotoUrl) {
+      state.buildingPhotoUrl = m.building_photo_url;
+      var cp = $("co-photo-preview"); if (cp) cp.innerHTML = buildingPhotoPreviewHtml(m.building_photo_url, false);
+      var cs = $("co-photo-status"); if (cs) cs.textContent = "Foto imarah tersimpan dipakai.";
+    }
     if (m.latitude && m.longitude) {
       state.location = { latitude: m.latitude, longitude: m.longitude, mapsUrl: m.maps_url || ("https://maps.google.com/?q=" + m.latitude + "," + m.longitude) };
       var loc = $("co-location");
@@ -879,6 +895,11 @@
     if (res && res.ok && res.data) {
       if (!$("co-name").value) $("co-name").value = res.data.name || "";
       if (!$("co-address").value && res.data.address) $("co-address").value = res.data.address;
+      if ($("co-landmark") && !$("co-landmark").value && res.data.landmark) $("co-landmark").value = res.data.landmark;
+      if (res.data.building_photo_url && !state.buildingPhotoUrl) {
+        state.buildingPhotoUrl = res.data.building_photo_url;
+        var cp2 = $("co-photo-preview"); if (cp2) cp2.innerHTML = buildingPhotoPreviewHtml(res.data.building_photo_url, false);
+      }
     }
   }
   function shareLocation(isProfile) {
@@ -889,6 +910,38 @@
       var el = $(isProfile ? "pf-location" : "co-location");
       if (el) el.innerHTML = '<a class="inline-flex items-center gap-1 underline text-primary-container" href="' + state.location.mapsUrl + '" target="_blank" rel="noopener"><span class="material-symbols-outlined text-[14px]">location_on</span>Lokasi tersimpan</a>';
     }, function () { alert("Izin lokasi ditolak. Kamu tetap bisa ketik alamat manual."); });
+  }
+  // Foto imarah (opsional): diunggah langsung ke Storage bucket
+  // `building-photos` saat dipilih, jadi saat Accept ditekan URL-nya
+  // sudah ada. Foto boleh kosong — pesanan tetap jalan tanpa foto.
+  function buildingPhotoPreviewHtml(url, isProfile) {
+    return '<div class="relative inline-block"><img src="' + esc(url) + '" class="w-28 h-28 rounded-xl object-cover shadow-sm" alt="Foto imarah">' +
+      '<button type="button" onclick="App.removeBuildingPhoto(' + (isProfile ? "true" : "false") + ')" class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-error-container text-on-error-container flex items-center justify-center shadow" aria-label="Hapus foto"><span class="material-symbols-outlined text-[14px]">close</span></button></div>';
+  }
+  async function uploadBuildingPhoto(inputEl, isProfile) {
+    var file = inputEl && inputEl.files && inputEl.files[0];
+    if (!file) return;
+    var statusEl = $(isProfile ? "pf-photo-status" : "co-photo-status");
+    var prevEl = $(isProfile ? "pf-photo-preview" : "co-photo-preview");
+    if (statusEl) statusEl.textContent = "Mengunggah foto...";
+    var phone = isProfile ? (state.member ? state.member.phone : "") : ($("co-phone") ? $("co-phone").value : "");
+    var res = await window.supabaseApi.uploadBuildingPhoto(file, phone);
+    if (!res || !res.ok) {
+      if (statusEl) statusEl.textContent = "Foto gagal diunggah (" + ((res && res.message) || "coba lagi") + "). Pesanan tetap bisa dikirim tanpa foto.";
+      return;
+    }
+    if (isProfile) state.profilePhotoUrl = res.data.url; else state.buildingPhotoUrl = res.data.url;
+    if (statusEl) statusEl.textContent = "Foto tersimpan.";
+    if (prevEl) prevEl.innerHTML = buildingPhotoPreviewHtml(res.data.url, isProfile);
+  }
+  function removeBuildingPhoto(isProfile) {
+    if (isProfile) state.profilePhotoUrl = ""; else state.buildingPhotoUrl = "";
+    var prevEl = $(isProfile ? "pf-photo-preview" : "co-photo-preview");
+    if (prevEl) prevEl.innerHTML = "";
+    var statusEl = $(isProfile ? "pf-photo-status" : "co-photo-status");
+    if (statusEl) statusEl.textContent = "";
+    var inputEl = $(isProfile ? "pf-photo-input" : "co-photo-input");
+    if (inputEl) inputEl.value = "";
   }
   function buildWhatsAppText(txnId, t) {
     var m = state.member;
@@ -901,6 +954,10 @@
     var addr = $("co-address").value.trim();
     if (addr) lines.push("Alamat: " + addr);
     if (state.location) lines.push("Lokasi: " + state.location.mapsUrl);
+    var landmark = $("co-landmark") ? $("co-landmark").value.trim() : "";
+    if (landmark) lines.push("Patokan: " + landmark);
+    var photoUrl = state.buildingPhotoUrl || (m ? m.building_photo_url : "");
+    if (photoUrl) lines.push("Foto imarah: " + photoUrl);
     lines.push("--------------------------------");
     state.cart.forEach(function (c) {
       lines.push(c.qty + "x " + c.name + " — " + (c.isRedeemed ? (Number(c.point_price) * c.qty) + " Pts" : fmt(c.price * c.qty)));
@@ -923,6 +980,7 @@
   }
   async function submitOrder() {
     var name = $("co-name").value.trim(), phone = $("co-phone").value.trim(), address = $("co-address").value.trim();
+    var landmark = $("co-landmark") ? $("co-landmark").value.trim() : "";
     var err = $("co-error");
     // Pesan error biasa (mis. kegagalan server): teks kecil seperti semula.
     function fail(msg) { err.textContent = msg; err.classList.remove("hidden"); err.classList.remove("co-error-loud"); }
@@ -978,6 +1036,8 @@
       latitude: state.location ? state.location.latitude : (state.member ? state.member.latitude : undefined),
       longitude: state.location ? state.location.longitude : (state.member ? state.member.longitude : undefined),
       mapsUrl: state.location ? state.location.mapsUrl : (state.member ? state.member.maps_url : undefined),
+      landmark: landmark,
+      buildingPhotoUrl: state.buildingPhotoUrl || (state.member ? state.member.building_photo_url : undefined),
     };
     var res, txnId;
     if (state.demoMode) {
@@ -995,7 +1055,7 @@
     //    In demo mode the order is NOT recorded; WA is the only copy.
     var text = buildWhatsAppText(txnId, t);
     window.open("https://wa.me/" + ADMIN_PHONE + "?text=" + encodeURIComponent(text), "_blank");
-    var demoOrder = state.demoMode ? { id: txnId, items: state.cart.slice(), total: t.total, subtotal: t.subtotal, service: t.service, tax: t.tax, orderType: state.orderType, paymentMethod: state.payment, address: address, mapsUrl: state.location ? state.location.mapsUrl : (state.member ? state.member.maps_url : ""), notes: $("co-notes").value.trim(), timestamp: new Date().toISOString() } : null;
+    var demoOrder = state.demoMode ? { id: txnId, items: state.cart.slice(), total: t.total, subtotal: t.subtotal, service: t.service, tax: t.tax, orderType: state.orderType, paymentMethod: state.payment, address: address, mapsUrl: state.location ? state.location.mapsUrl : (state.member ? state.member.maps_url : ""), landmark: landmark, buildingPhotoUrl: state.buildingPhotoUrl || (state.member ? state.member.building_photo_url : ""), notes: $("co-notes").value.trim(), timestamp: new Date().toISOString() } : null;
     state.cart = []; saveCart(); renderCartBadge();
     App.toggleCart(false);
     state.view = "order"; state.orderId = txnId; state.trackOrder = null; state.trackError = "";
@@ -1442,8 +1502,21 @@
 
   // ---------- Transactions / History (v1) ----------
   function txnCustomerName(t) {
-    var c = (state.customers || []).find(function (x) { return String(x.id) === String(t.customer_id || ""); });
+    var c = txnCustomer(t);
     return c ? c.name : "Guest";
+  }
+  function txnCustomer(t) {
+    return (state.customers || []).find(function (x) { return String(x.id) === String(t.customer_id || ""); }) || null;
+  }
+  // Info antar untuk kurir di History: patokan + foto imarah pelanggan.
+  function txnDeliveryHtml(t) {
+    if (t.orderType !== "Delivery") return "";
+    var c = txnCustomer(t);
+    if (!c) return "";
+    var s = "";
+    if (c.landmark) s += '<p class="text-sm text-gray-600 mt-1">Patokan: ' + esc(c.landmark) + '</p>';
+    if (c.building_photo_url) s += '<a class="text-xs font-bold underline text-black" href="' + esc(c.building_photo_url) + '" target="_blank" rel="noopener">Foto imarah</a>';
+    return s;
   }
   function txnItems(t) {
     var items = [];
@@ -1468,6 +1541,7 @@
       var items = txnItems(t);
       return '<div class="bento-card p-4"><div class="flex justify-between flex-wrap gap-2 items-center"><b class="font-mono text-sm">' + esc(t.id) + '</b>' + statusPill(t.status) + '</div>' +
         '<p class="text-sm text-gray-500 mt-1">' + esc(txnCustomerName(t)) + ' • ' + esc(t.orderType || "") + ' • ' + fmt(t.total_amount) + ' • ' + esc(t.paymentMethod || "") + ' • ' + esc(String(t.timestamp || "").slice(0, 16).replace("T", " ")) + '</p>' +
+        txnDeliveryHtml(t) +
         '<p class="text-sm text-gray-800 mt-1">' + items.map(function (it) { return Number(it.qty || 0) + " × " + esc(displayName(it.name || "")); }).join(", ") + '</p>' +
         '<div class="flex gap-2 mt-3 flex-wrap">' +
         ["Dibuat", "Diantar", "Selesai"].map(function (s) {
@@ -1508,6 +1582,8 @@
           '<p class="text-xs text-gray-400 truncate">' + esc(c.phone || "") + (c.email ? " • " + esc(c.email) : "") + '</p></div>' +
           '<div class="text-right shrink-0"><b class="text-sm font-bold text-black flex items-center gap-1 justify-end"><i data-lucide="star" class="w-3.5 h-3.5 fill-current"></i>' + Number(c.points || 0) + ' Pts</b><span class="text-xs text-gray-400">Belanja ' + fmt(c.total_purchases || 0) + '</span></div></div>' +
           (c.address ? '<p class="text-sm text-gray-600 mt-2 flex items-start gap-1"><i data-lucide="map-pin" class="w-4 h-4 text-gray-400 shrink-0 mt-0.5"></i>' + esc(c.address) + '</p>' : "") +
+          (c.landmark ? '<p class="text-sm text-gray-600 mt-1 flex items-start gap-1"><i data-lucide="flag" class="w-4 h-4 text-gray-400 shrink-0 mt-0.5"></i><span><b>Patokan:</b> ' + esc(c.landmark) + '</span></p>' : "") +
+          (c.building_photo_url ? '<a href="' + esc(c.building_photo_url) + '" target="_blank" rel="noopener"><img src="' + esc(c.building_photo_url) + '" class="w-20 h-20 rounded-xl object-cover shadow-sm mt-2" alt="Foto imarah"></a>' : "") +
           (c.maps_url ? '<a class="text-xs font-bold underline text-black" href="' + esc(c.maps_url) + '" target="_blank" rel="noopener">Buka lokasi di Google Maps</a>' : "") +
           (c.last_visit ? '<p class="text-xs text-gray-400 mt-1">Terakhir pesan: ' + esc(String(c.last_visit).slice(0, 10)) + '</p>' : "") + '</div>';
       }).join("") + '</div>';
@@ -1963,6 +2039,8 @@
     },
     lookupPhone: lookupPhone,
     shareLocation: shareLocation,
+    uploadBuildingPhoto: uploadBuildingPhoto,
+    removeBuildingPhoto: removeBuildingPhoto,
     submitOrder: submitOrder,
     retryLiveLoad: async function () {
       state.loading = true; render();
@@ -1977,7 +2055,8 @@
     signInWithGoogle: signInWithGoogle,
     signOutGoogle: signOutGoogle,
     saveProfile: async function () {
-      var res = await syncMember({ phone: $("pf-phone").value.trim(), address: $("pf-address").value.trim(), latitude: state.location ? state.location.latitude : undefined, longitude: state.location ? state.location.longitude : undefined, mapsUrl: state.location ? state.location.mapsUrl : undefined });
+      var res = await syncMember({ phone: $("pf-phone").value.trim(), address: $("pf-address").value.trim(), landmark: $("pf-landmark") ? $("pf-landmark").value.trim() : "", buildingPhotoUrl: (state.profilePhotoUrl === null || state.profilePhotoUrl === undefined) ? undefined : state.profilePhotoUrl, latitude: state.location ? state.location.latitude : undefined, longitude: state.location ? state.location.longitude : undefined, mapsUrl: state.location ? state.location.mapsUrl : undefined });
+      if (res) state.profilePhotoUrl = null; // muat ulang dari member yang baru tersimpan
       alert(res ? "Profil tersimpan." : "Gagal menyimpan profil.");
       render();
     },

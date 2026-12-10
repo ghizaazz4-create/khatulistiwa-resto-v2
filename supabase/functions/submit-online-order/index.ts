@@ -60,6 +60,8 @@ serve(async (req) => {
     const latitude = body.latitude === null || body.latitude === undefined || body.latitude === "" ? null : Number(body.latitude);
     const longitude = body.longitude === null || body.longitude === undefined || body.longitude === "" ? null : Number(body.longitude);
     const mapsUrl = String(body.mapsUrl ?? "").trim();
+    const landmark = String(body.landmark ?? "").trim();
+    const buildingPhotoUrl = String(body.buildingPhotoUrl ?? "").trim();
     const key = phoneLookupKey(phone);
     let customerId: string | null = null;
     const now = new Date().toISOString();
@@ -91,6 +93,8 @@ serve(async (req) => {
     if (latitude !== null && !Number.isNaN(latitude)) locationPatch.latitude = latitude;
     if (longitude !== null && !Number.isNaN(longitude)) locationPatch.longitude = longitude;
     if (mapsUrl) locationPatch.maps_url = mapsUrl;
+    if (landmark) locationPatch.landmark = landmark;
+    if (buildingPhotoUrl) locationPatch.building_photo_url = buildingPhotoUrl;
     if (match) {
       customerId = String(match.id);
       await sb.from("customers").update(locationPatch).eq("id", customerId);
@@ -111,6 +115,8 @@ serve(async (req) => {
         latitude,
         longitude,
         maps_url: mapsUrl,
+        landmark,
+        building_photo_url: buildingPhotoUrl,
       });
       if (error) return json({ ok: false, message: error.message }, 500);
     }

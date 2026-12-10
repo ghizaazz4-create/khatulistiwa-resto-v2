@@ -159,6 +159,7 @@ async function getAppData(sb: SupabaseClient) {
         google_id: r.google_id ?? "", avatar_url: r.avatar_url ?? "",
         latitude: r.latitude ?? null, longitude: r.longitude ?? null,
         maps_url: r.maps_url ?? "",
+        landmark: r.landmark ?? "", building_photo_url: r.building_photo_url ?? "",
       })),
       employees: (employees.data ?? []).map((r: Record<string, unknown>) => ({
         id: r.id, name: r.name, role: r.role, imageUrl: r.image_url ?? "",

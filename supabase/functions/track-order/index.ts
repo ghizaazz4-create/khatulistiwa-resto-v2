@@ -36,13 +36,17 @@ serve(async (req) => {
     let customerLatitude = null;
     let customerLongitude = null;
     let customerMapsUrl = "";
+    let customerLandmark = "";
+    let customerBuildingPhotoUrl = "";
     if (t.customer_id) {
-      const { data: c } = await sb.from("customers").select("name, address, latitude, longitude, maps_url").eq("id", t.customer_id).maybeSingle();
+      const { data: c } = await sb.from("customers").select("name, address, latitude, longitude, maps_url, landmark, building_photo_url").eq("id", t.customer_id).maybeSingle();
       customerName = String(c?.name ?? "");
       customerAddress = String(c?.address ?? "");
       customerLatitude = c?.latitude ?? null;
       customerLongitude = c?.longitude ?? null;
       customerMapsUrl = String(c?.maps_url ?? "");
+      customerLandmark = String(c?.landmark ?? "");
+      customerBuildingPhotoUrl = String(c?.building_photo_url ?? "");
     }
     return json({
       ok: true,
@@ -62,6 +66,8 @@ serve(async (req) => {
         latitude: customerLatitude,
         longitude: customerLongitude,
         mapsUrl: customerMapsUrl,
+        landmark: customerLandmark,
+        building_photo_url: customerBuildingPhotoUrl,
       },
     });
   } catch (e) {
