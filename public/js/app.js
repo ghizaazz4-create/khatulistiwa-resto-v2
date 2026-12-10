@@ -46,6 +46,7 @@
     customerTimer: null, queueTimer: null,
     selectedEmployeeId: "", pinBuffer: "",
     posSearch: "", posCategory: "All", posCustomerId: "Guest",
+    adminCustomerQuery: "", // pencarian pelanggan admin (nama / WA / email)
     txnFilter: { q: "", type: "All", date: "" },
     reportFrom: "", reportTo: "",
     customerView: null, queueView: null,
@@ -1405,12 +1406,22 @@
   function togglePosCustomerPicker() {
     var el = $("pos-customer-picker"); if (!el) return;
     if (!el.classList.contains("hidden")) { el.classList.add("hidden"); return; }
-    var rows = '<button onclick="App.selectPosCustomer(\'Guest\')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-[#F7F0DC] font-medium text-sm">Guest</button>' +
+    var rows = '<input type="text" placeholder="Cari nama / nomor / email..." oninput="App.filterPosCustomers(this.value)" class="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm mb-1 outline-none">' +
+      '<button onclick="App.selectPosCustomer(\'Guest\')" data-name="guest" data-phone="" data-email="" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-[#F7F0DC] font-medium text-sm">Guest</button>' +
       (state.customers || []).slice(0, 50).map(function (c) {
-        return '<button onclick="App.selectPosCustomer(\'' + esc(c.id) + '\')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-[#F7F0DC] text-sm"><span class="font-bold block truncate">' + esc(c.name || "(tanpa nama)") + '</span><span class="text-xs text-gray-400">' + esc(c.phone || "") + (c.points ? ' • ' + Number(c.points) + ' Pts' : '') + '</span></button>';
+        return '<button onclick="App.selectPosCustomer(\'' + esc(c.id) + '\')" data-name="' + esc(String(c.name || "").toLowerCase()) + '" data-phone="' + esc(String(c.phone || "").toLowerCase()) + '" data-email="' + esc(String(c.email || "").toLowerCase()) + '" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-[#F7F0DC] text-sm"><span class="font-bold block truncate">' + esc(c.name || "(tanpa nama)") + '</span><span class="text-xs text-gray-400">' + esc(c.phone || "") + (c.email ? ' \u2022 ' + esc(c.email) : '') + (c.points ? ' \u2022 ' + Number(c.points) + ' Pts' : '') + '</span></button>';
       }).join("");
+    if (state.customers && state.customers.length > 50) rows += '<p class="text-xs text-gray-400 px-3 py-1">Menampilkan 50 pertama — ketik di kolom cari untuk mempersempit.</p>';
     el.innerHTML = rows || '<p class="text-sm text-gray-400 p-3">Belum ada pelanggan.</p>';
     el.classList.remove("hidden");
+  }
+  function filterPosCustomers(q) {
+    q = String(q || "").trim().toLowerCase();
+    var el = $("pos-customer-picker"); if (!el) return;
+    el.querySelectorAll("button[data-name]").forEach(function (b) {
+      var hit = !q || (b.dataset.name || "").indexOf(q) > -1 || (b.dataset.phone || "").indexOf(q) > -1 || (b.dataset.email || "").indexOf(q) > -1;
+      b.style.display = hit ? "" : "none";
+    });
   }
   function selectPosCustomer(id) {
     state.posCustomerId = id;
@@ -1571,10 +1582,18 @@
   }
 
   // ---------- Customers (v1 white cards, data v2) ----------
-  function renderAdminCustomers() {
-    var html = adminHeaderCard("Customers", "Member Google dan Guest — data yang sama dengan yang dilihat member di Profile", "") +
-      '<p class="text-sm text-gray-500">Satu baris per pelanggan — member Google dan Guest dengan nomor WA yang sama digabung (cocok nomor WA / email).</p>' +
-      '<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-6">' + (state.customers || []).map(function (c) {
+  function filteredCustomers() {
+    var q = String(state.adminCustomerQuery || "").trim().toLowerCase();
+    var list = state.customers || [];
+    if (!q) return list;
+    return list.filter(function (c) {
+      return (c.name && String(c.name).toLowerCase().indexOf(q) > -1) ||
+        (c.phone && String(c.phone).toLowerCase().indexOf(q) > -1) ||
+        (c.email && String(c.email).toLowerCase().indexOf(q) > -1);
+    });
+  }
+  function adminCustomersGridHtml(list) {
+    var grid = '<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-6">' + list.map(function (c) {
         var initial = String(c.name || "?").trim().charAt(0).toUpperCase();
         return '<div class="bento-card p-4"><div class="flex items-center gap-3">' +
           (c.avatar_url ? '<img src="' + esc(c.avatar_url) + '" class="w-11 h-11 rounded-full object-cover shrink-0" alt="">' : '<span class="w-11 h-11 rounded-full bg-[#C7D957] text-black flex items-center justify-center font-bold shrink-0">' + esc(initial) + '</span>') +
@@ -1587,7 +1606,19 @@
           (c.maps_url ? '<a class="text-xs font-bold underline text-black" href="' + esc(c.maps_url) + '" target="_blank" rel="noopener">Buka lokasi di Google Maps</a>' : "") +
           (c.last_visit ? '<p class="text-xs text-gray-400 mt-1">Terakhir pesan: ' + esc(String(c.last_visit).slice(0, 10)) + '</p>' : "") + '</div>';
       }).join("") + '</div>';
-    if (!(state.customers || []).length) html += '<p class="text-center text-gray-400 py-10">Belum ada pelanggan.</p>';
+    if (!list.length) grid += '<p class="text-center text-gray-400 py-10">' + (String(state.adminCustomerQuery || "").trim() ? 'Tidak ada pelanggan yang cocok.' : 'Belum ada pelanggan.') + '</p>';
+    return grid;
+  }
+  function filterAdminCustomers(q) {
+    state.adminCustomerQuery = q;
+    var grid = $("admin-customers-grid");
+    if (grid) grid.innerHTML = adminCustomersGridHtml(filteredCustomers());
+  }
+  function renderAdminCustomers() {
+    var html = adminHeaderCard("Customers", "Member Google dan Guest — data yang sama dengan yang dilihat member di Profile", "") +
+      '<p class="text-sm text-gray-500">Satu baris per pelanggan — member Google dan Guest dengan nomor WA yang sama digabung (cocok nomor WA / email).</p>' +
+      '<input id="admin-customer-search" type="text" value="' + esc(state.adminCustomerQuery || "") + '" oninput="App.filterAdminCustomers(this.value)" placeholder="Cari nama / nomor WA / email..." class="w-full md:max-w-sm px-4 py-2.5 rounded-xl border border-gray-200 text-sm outline-none mb-3">' +
+      '<div id="admin-customers-grid">' + adminCustomersGridHtml(filteredCustomers()) + '</div>';
     return html;
   }
 
@@ -2080,6 +2111,8 @@
     setPosCategory: setPosCategory,
     selectPosCustomer: selectPosCustomer,
     togglePosCustomerPicker: togglePosCustomerPicker,
+    filterPosCustomers: filterPosCustomers,
+    filterAdminCustomers: filterAdminCustomers,
     toggleFullscreen: toggleFullscreen,
     openScanner: openScanner,
     setTxnFilter: setTxnFilter,
