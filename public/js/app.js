@@ -50,6 +50,7 @@
     mgmtType: "", mgmtId: null,
     loading: true, loadError: "",
     demoMode: false, demoOrder: null, // demoMode: Supabase not configured yet
+    offlineMode: false, // live configured, tapi server tidak bisa dijangkau — menu offline
   };
 
   function $(id) { return document.getElementById(id); }
@@ -90,7 +91,36 @@
   }
   function demoBannerHtml() {
     if (!state.demoMode) return "";
+    if (state.offlineMode) {
+      return '<div class="mt-4 flex items-start gap-2.5 rounded-2xl bg-secondary-container px-4 py-3 shadow-sm"><span class="material-symbols-outlined text-[20px] text-on-secondary-container shrink-0 mt-px">wifi_off</span><div class="flex-1"><p class="font-label-md text-label-md text-on-secondary-container">Tidak bisa terhubung ke server — menampilkan menu offline. Pesan ke WA tetap jalan, tapi pesanan belum tercatat dan belum bisa dilacak.</p><button onclick="App.retryLiveLoad()" class="mt-2 rounded-full bg-primary px-4 py-2 font-label-md text-on-primary">Coba lagi</button></div></div>';
+    }
     return '<div class="mt-4 flex items-start gap-2.5 rounded-2xl bg-secondary-container px-4 py-3 shadow-sm"><span class="material-symbols-outlined text-[20px] text-on-secondary-container shrink-0 mt-px">info</span><p class="font-label-md text-label-md text-on-secondary-container">Mode Demo — Supabase belum tersambung. Menu bisa dilihat dan pesan ke WA tetap jalan, tapi pesanan belum tercatat dan belum bisa dilacak.</p></div>';
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function loadLiveData() {
+    // Muat menu dari Supabase sampai 3x (jeda 2 detik) — jaringan yang putus
+    // sesaat tidak langsung membuat halaman gagal total.
+    var lastErr = "";
+    for (var attempt = 1; attempt <= 3; attempt++) {
+      try {
+        var res = await window.supabaseApi.getAppData();
+        if (res && res.ok) {
+          state.products = res.data.products || [];
+          state.categories = res.data.categories || [];
+          state.settings = res.data.settings || {};
+          state.customers = res.data.customers || [];
+          state.transactions = res.data.transactions || [];
+          state.employees = res.data.employees || [];
+          state.loadError = "";
+          state.offlineMode = false;
+          return true;
+        }
+        lastErr = (res && res.message) || "Could not load the menu.";
+      } catch (e) { lastErr = String(e); }
+      if (attempt < 3) await sleep(2000);
+    }
+    state.loadError = lastErr;
+    return false;
   }
   async function boot() {
     loadCart(); loadMember();
@@ -102,19 +132,13 @@
     if (!window.SUPABASE_CONFIGURED && window.DEMO_DATA) {
       loadDemoData();
     } else {
-      try {
-        var res = await window.supabaseApi.getAppData();
-        if (res && res.ok) {
-          state.products = res.data.products || [];
-          state.categories = res.data.categories || [];
-          state.settings = res.data.settings || {};
-          state.customers = res.data.customers || [];
-          state.transactions = res.data.transactions || [];
-          state.employees = res.data.employees || [];
-        } else {
-          state.loadError = (res && res.message) || "Could not load the menu.";
-        }
-      } catch (e) { state.loadError = String(e); }
+      var ok = await loadLiveData();
+      if (!ok && window.DEMO_DATA) {
+        // Server tidak bisa dijangkau (mis. internet putus) — tampilkan menu
+        // offline supaya pelanggan tetap bisa lihat menu dan pesan via WA.
+        loadDemoData();
+        state.offlineMode = true;
+      }
     }
     state.loading = false;
     // Staff session (PIN) survives reload via localStorage, like v1.
@@ -1865,7 +1889,10 @@
     });
     if (state.loading) { main.innerHTML = '<p class="text-center py-16 font-body-md text-body-md text-on-surface-variant">Memuat menu...</p>'; return; }
     if (state.loadError && !state.products.length) {
-      main.innerHTML = '<div class="mt-8 bg-surface-container-lowest rounded-[24px] shadow p-5 text-center"><h2 class="font-headline-md text-headline-md text-on-surface">Belum terhubung ke Supabase</h2><p class="font-body-sm text-body-sm text-on-surface-variant mt-1">' + esc(state.loadError) + '</p><p class="font-body-md text-body-md text-on-surface mt-3">Isi <b>public/config.js</b> dengan Project URL dan anon key (lihat README.md), lalu deploy ulang.</p></div>';
+      var loadHint = window.SUPABASE_CONFIGURED
+        ? 'Periksa koneksi internet, lalu tekan Coba lagi. Kalau tetap gagal, coba jaringan lain (mis. hotspot HP) atau matikan ad-blocker / VPN — data menu di server sehat.'
+        : 'Isi <b>public/config.js</b> dengan Project URL dan anon key (lihat README.md), lalu deploy ulang.';
+      main.innerHTML = '<div class="mt-8 bg-surface-container-lowest rounded-[24px] shadow p-5 text-center"><h2 class="font-headline-md text-headline-md text-on-surface">Belum terhubung ke Supabase</h2><p class="font-body-sm text-body-sm text-on-surface-variant mt-1">' + esc(state.loadError) + '</p><p class="font-body-md text-body-md text-on-surface mt-3">' + loadHint + '</p><button onclick="App.retryLiveLoad()" class="mt-4 rounded-full bg-primary px-5 py-2.5 font-label-md text-on-primary">Coba lagi</button></div>';
       return;
     }
     if (state.view === "online") main.innerHTML = renderOnline();
@@ -1937,6 +1964,13 @@
     lookupPhone: lookupPhone,
     shareLocation: shareLocation,
     submitOrder: submitOrder,
+    retryLiveLoad: async function () {
+      state.loading = true; render();
+      var ok = await loadLiveData();
+      if (ok) { state.demoMode = false; state.offlineMode = false; }
+      else if (!state.products.length && window.DEMO_DATA) { loadDemoData(); state.offlineMode = true; }
+      state.loading = false; render();
+    },
     toggleTrack: function () { $("track-modal").classList.toggle("hidden"); },
     trackFromInput: function () { var id = $("track-input").value.trim().toUpperCase(); if (!id) return; App.toggleTrack(); App.go("order", id); },
     trackFromInline: function () { var id = $("track-inline").value.trim().toUpperCase(); if (!id) return; state.orderId = id; state.trackOrder = null; loadTrack(id); },

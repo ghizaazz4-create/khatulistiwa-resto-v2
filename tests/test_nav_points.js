@@ -196,6 +196,18 @@ function check(name, ok) { console.log((ok ? "PASS " : "FAIL ") + name); ok ? pa
       var links = sb.match(/class="nav-link[^"]*"/g) || [];
       return links.length === 11 && links.every(function (c) { return c.indexOf('nav-link flex') > -1; });
     })());
+  // Ketahanan saat Supabase tidak bisa dijangkau (10 Des 2026): muat ulang
+  // otomatis 3x, lalu tampilkan menu offline + tombol Coba lagi.
+  check("boot memuat menu dengan retry 3x (loadLiveData)",
+    /async function loadLiveData\(\)/.test(appSrc) && /attempt <= 3/.test(appSrc) && /sleep\(2000\)/.test(appSrc));
+  check("boot jatuh ke menu offline bila live gagal (bukan layar error kosong)",
+    appSrc.includes("if (!ok && window.DEMO_DATA)") && appSrc.includes("state.offlineMode = true;"));
+  check("banner offline menjelaskan + ada tombol Coba lagi (App.retryLiveLoad)",
+    appSrc.includes("Tidak bisa terhubung ke server") && appSrc.includes('onclick="App.retryLiveLoad()"'));
+  check("window.App menyediakan retryLiveLoad",
+    /retryLiveLoad: async function/.test(appSrc));
+  check("layar error koneksi memberi petunjuk jaringan + tombol Coba lagi",
+    appSrc.includes("Periksa koneksi internet") && appSrc.includes("var loadHint"));
   check("display popover: POS / Kitchen Display / Customer View / Queue View",
     ["Register (POS)", "Kitchen Display", "Customer View", "Queue Status"].every(s => idx.includes(s)));
   check("CRUD modal ada (crud-modal + crud-fields + crud-title)",
